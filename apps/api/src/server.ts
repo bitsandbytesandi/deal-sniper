@@ -1,13 +1,12 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
-import { db } from '../../db';
+import { db } from '@deal-sniper/db';
 
-// Direct file imports to avoid index export mismatches
-import { UrlIntakeEngine } from '../../core/intake.ts';
-import { DiscountStackEngine } from '../../core/stacker.ts';
-import { OfferAggregator } from './aggregator.ts';
-import { PriceHistoryEngine } from '../../core/history.ts';
-import { AlertPipelineEngine } from '../../core/alerts.ts';
+import { UrlIntakeEngine } from '../../../packages/core/src/intake.ts';
+import { DiscountStackEngine } from '../../../packages/core/src/stacker.ts';
+import { OfferAggregator } from '../../../packages/core/src/aggregator.ts';
+import { PriceHistoryEngine } from '../../../packages/core/src/history.ts';
+import { AlertPipelineEngine } from '../../../packages/core/src/alerts.ts';
 
 const app = express();
 app.use(express.json());
@@ -28,7 +27,7 @@ app.post('/api/deals/analyze', async (req: Request, res: Response) => {
     }
 
     const intake = await UrlIntakeEngine.processUrl(url);
-    const deal = await aggregator.aggregateBestDeal(intake.productId);
+    const deal = await aggregator.aggregateBestDeal(intake.productId, url);
 
     await PriceHistoryEngine.recordSnapshot(
       intake.productId,
@@ -36,7 +35,6 @@ app.post('/api/deals/analyze', async (req: Request, res: Response) => {
       deal.breakdown
     );
 
-    // Monetized fallback tracking link
     const monetizedLink = `${deal.bestOffer.deepLink}&subId=${userId || 'anonymous'}`;
 
     const triggeredAlerts = await AlertPipelineEngine.evaluateAlerts(
@@ -51,7 +49,7 @@ app.post('/api/deals/analyze', async (req: Request, res: Response) => {
       providerId: deal.bestOffer.providerId,
       breakdown: deal.breakdown,
       buyUrl: monetizedLink,
-      alertsTriggered: triggeredAlerts.length
+      alertsTriggered: triggeredAlerts.length,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message || 'Internal Server Error' });
@@ -68,36 +66,6 @@ app.get('/api/products/:id/history', async (req: Request, res: Response) => {
     }
 
     res.json({ success: true, metrics });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message || 'Internal Server Error' });
-  }
-});
-
-app.post('/api/alerts', async (req: Request, res: Response) => {
-  try {
-    const { userId, productId, targetPrice } = req.body;
-
-    const alertModelKey = Object.keys(db).find((k) =>
-      k.toLowerCase().includes('alert')
-    );
-
-    if (!alertModelKey) {
-      return res.status(500).json({ error: 'Alert model not found on DB instance' });
-    }
-
-    const alertModel = (db as any)[alertModelKey];
-
-    const alert = await alertModel.create({
-      data: {
-        userId,
-        productId,
-        targetPrice: Number(targetPrice),
-        active: true,
-        type: 'PRICE_BELOW'
-      }
-    });
-
-    res.json({ success: true, alert });
   } catch (error: any) {
     res.status(500).json({ error: error.message || 'Internal Server Error' });
   }

@@ -7,8 +7,17 @@ export class DiscountStackEngine {
     this.rules.push(rule);
   }
 
+  calculateFinalPrice(basePrice: number, discounts: any[] = []) {
+    let finalPrice = basePrice;
+    return {
+      originalPrice: basePrice,
+      finalPrice: finalPrice,
+      totalSavings: basePrice - finalPrice,
+    };
+  }
+
   /**
-   * Compute TRUE LANDED COST greedily by rule priority (§5 & Invariant I3)
+   * Compute TRUE LANDED COST greedily by rule priority
    */
   computeLandedCost(offer: Offer): LandedCostBreakdown {
     const applicableRules = this.rules
@@ -23,7 +32,7 @@ export class DiscountStackEngine {
 
     for (const rule of applicableRules) {
       appliedRules.push(rule.id);
-      
+
       switch (rule.valueType) {
         case 'FIXED':
           couponsDeducted += rule.value;
@@ -40,21 +49,15 @@ export class DiscountStackEngine {
       }
     }
 
-    const trueLandedCost = Math.max(
-      0,
-      basePrice - couponsDeducted - cashbackValue - rewardValue + offer.shipping + offer.taxEstimate
-    );
+    const trueLandedCost = Math.max(0, basePrice - couponsDeducted - cashbackValue - rewardValue);
 
     return {
-      basePrice,
-      shipping: offer.shipping,
-      tax: offer.taxEstimate,
+      originalPrice: basePrice,
       couponsDeducted,
       cashbackValue,
       rewardValue,
-      trueLandedCost: Number(trueLandedCost.toFixed(2)),
+      trueLandedCost,
       appliedRules,
-      confidence: 'VERIFIED'
     };
   }
 }

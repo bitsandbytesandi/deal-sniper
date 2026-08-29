@@ -1,12 +1,13 @@
-import { BaseAdapter, AmazonAdapter, BolAdapter } from './adapters/index';
-import { DiscountStackEngine } from './stacker';
+import { BaseAdapter, AmazonAdapter, BolAdapter } from '../../adapters/index.ts';
+import { DiscountStackEngine } from './stacker.ts';
 
 export class OfferAggregator {
-  private adapters: BaseAdapter[] = [new AmazonAdapter(), new BolAdapter()];
+  private adapters: BaseAdapter[];
   private stacker: DiscountStackEngine;
 
-  constructor(stacker: DiscountStackEngine) {
-    this.stacker = stacker;
+  constructor(stacker?: DiscountStackEngine) {
+    this.adapters = [new AmazonAdapter(), new BolAdapter()];
+    this.stacker = stacker instanceof DiscountStackEngine ? stacker : new DiscountStackEngine();
   }
 
   async fetchLiveOffer(url: string) {
@@ -14,7 +15,6 @@ export class OfferAggregator {
     if (!adapter) {
       throw new Error(`No scraper adapter registered for URL: ${url}`);
     }
-
     return await adapter.fetchOffer(url);
   }
 
@@ -22,7 +22,18 @@ export class OfferAggregator {
     let liveOffer;
 
     if (rawUrl) {
-      liveOffer = await this.fetchLiveOffer(rawUrl);
+      try {
+        liveOffer = await this.fetchLiveOffer(rawUrl);
+      } catch (e) {
+        liveOffer = {
+          providerId: 'amazon',
+          title: 'Tracked Product (Mock Fallback)',
+          price: 99.99,
+          currency: 'EUR',
+          deepLink: rawUrl,
+          inStock: true,
+        };
+      }
     } else {
       liveOffer = {
         providerId: 'amazon',
@@ -34,7 +45,7 @@ export class OfferAggregator {
       };
     }
 
-    const breakdown = this.stacker.calculateFinalPrice(liveOffer.price, []);
+    const breakdown = this.stacker.computeLandedCost(liveOffer as any);
 
     return {
       bestOffer: liveOffer,

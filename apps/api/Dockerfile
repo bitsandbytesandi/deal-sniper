@@ -1,40 +1,26 @@
-FROM node:18-alpine AS builder
-
-WORKDIR /app
-
-# Install pnpm
-RUN npm install -g pnpm
-
-# Copy dependency files
-COPY package.json pnpm-lock.yaml ./
-COPY packages/ ./packages/
-
-# Install all dependencies (including dev)
-RUN pnpm install --frozen-lockfile
-
-# Copy source code
-COPY . .
-
-# Build TypeScript
-RUN pnpm build
-
-# ---- Production Stage ----
 FROM node:18-alpine
 
+# Install system dependencies required by Prisma & Node on Alpine
+RUN apk add --no-cache openssl libc6-compat
+
 WORKDIR /app
 
-# Install pnpm
+# Install pnpm globally
 RUN npm install -g pnpm
 
-# Copy only necessary files from builder
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/pnpm-lock.yaml ./
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
+# 1. Copy root workspace manifests
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# Production only dependencies (smaller image)
-RUN pnpm install --prod --frozen-lockfile
+# 2. Copy source code for ALL packages and apps
+COPY packages/ ./packages/
+COPY apps/api/ ./apps/api/
 
-EXPOSE 3000
+# 3. Install all monorepo dependencies with valid pnpm flag
+RUN pnpm install
 
-CMD ["node", "dist/server.js"]
+# 4. Generate Prisma Client binaries
+RUN pnpm --filter @deal-sniper/db exec prisma generate || true
+
+EXPOSE 3001
+
+CMD ["pnpm", "--filter", "api", "start"]

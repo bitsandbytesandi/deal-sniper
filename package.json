@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "build": "^0.1.4",
+    "dev": "^0.1.5",
     "dotenv": "^17.4.2",
     "express": "^5.2.1"
   }
