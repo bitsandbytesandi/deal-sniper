@@ -1,0 +1,122 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum AlertType {
+  TARGET_PRICE
+  ALL_TIME_LOW
+}
+
+enum AlertChannel {
+  EMAIL
+  PUSH
+  IN_APP
+}
+
+enum Confidence {
+  VERIFIED
+  ESTIMATED
+  UNVERIFIED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  alerts    Alert[]
+  rebates   Rebate[]
+}
+
+model Product {
+  id        String          @id @default(uuid())
+  gtin      String?         @unique // UPC / EAN / GTIN identifier
+  brand     String
+  model     String
+  variant   String?
+  title     String
+  rawUrls   String[] // Array of original user-pasted URLs canonicalized to this product
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  offers    Offer[]
+  samples   PriceSample[]
+  alerts    Alert[]
+  rebates   Rebate[]
+  snapshots OfferSnapshot[]
+}
+
+model Offer {
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  providerId  String // e.g., "amazon_us", "bestbuy"
+  price       Float
+  currency    String   @default("USD")
+  shipping    Float    @default(0.0)
+  taxEstimate Float    @default(0.0)
+  inStock     Boolean  @default(true)
+  deepLink    String
+  fetchedAt   DateTime @default(now())
+  verified    Boolean  @default(true) // Invariant I1 compliance
+
+  @@index([productId, providerId])
+}
+
+model PriceSample {
+  id             String     @id @default(uuid())
+  productId      String
+  product        Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  basePrice      Float
+  trueLandedCost Float
+  confidence     Confidence @default(VERIFIED)
+  breakdownJson  Json // Complete reproducible rule execution log (Invariant I3 + §5)
+  recordedAt     DateTime   @default(now())
+
+  @@index([productId, recordedAt])
+}
+
+model Alert {
+  id          String       @id @default(uuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type        AlertType
+  targetPrice Float?
+  channel     AlertChannel @default(EMAIL)
+  active      Boolean      @default(true)
+  triggeredAt DateTime?
+  createdAt   DateTime     @default(now())
+}
+
+model Rebate {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  purchasePrice  Float
+  purchasedAt    DateTime
+  refundWindowTo DateTime
+  claimStatus    String   @default("TRACKING") // TRACKING | ELIGIBLE | CLAIMED
+  createdAt      DateTime @default(now())
+}
+
+model OfferSnapshot {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  providerId String
+  rawPrice   Float
+  landedCost Float
+  inStock    Boolean
+  currency   String   @default("USD")
+  timestamp  DateTime @default(now())
+
+  @@index([productId, timestamp])
+}
